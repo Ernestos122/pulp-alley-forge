@@ -1150,6 +1150,11 @@
                 if (ab.incompatibleWith.includes('setNoDice') && existingNoDice.size > 0)
                     errors.push('Incompatible with no-dice abilities');
             }
+            // The same rule the other way round: an ability already taken can rule this one out
+            [...character.abilities, ...character.freeAbilities].forEach(aName => {
+                const taken = [...getAllAbilities(gameData), ...(gameData.abilities.epic || [])].find(x => x.name === aName);
+                if (ab.effects.some(e => taken?.incompatibleWith?.includes(e.type))) errors.push(`Incompatible with ${aName}`);
+            });
 
             return errors;
         };
@@ -1227,7 +1232,7 @@
                         });
                     }
                     if (effect.type === 'hinder' && !abilityNames.includes(effect.negatedBy)) {
-                        effect.target.forEach(skill => {
+                        resolveTargets(effect.target, character, abilityName).forEach(skill => {
                             skills[skill].hindered = true;
                             skills[skill].annotations.push(`Hindered by ${abilityName}`);
                         });

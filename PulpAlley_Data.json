@@ -188,7 +188,7 @@
         "description": "Select two level 1 abilities at no additional cost. Select two of your skills to be hindered. Hindrance is incompatible with abilities that prevent actions or reduce any skill to no-dice.",
         "effects": [
           {"type":"grantFreeAbilities","count":2,"fromList":["level1"]},
-          {"type":"shiftDown","target":["pick2"]}
+          {"type":"hinder","target":"pick2"}
         ],
         "restrictions": [],
         "incompatibleWith": ["preventAction","setNoDice"]
