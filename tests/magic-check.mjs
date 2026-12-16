@@ -52,6 +52,19 @@ assert.equal(names(char('leader'), 4, true).filter(n => n.endsWith('Research')).
 const gang = r.computeCharacterSkills(char('gang', ['Acolytes'], { gangModels: 5, abilityChoices: { Acolytes: ['Cunning'] } }), data);
 assert.deepEqual([gang.Cunning.display, gang.Brawl.display, gang.Might.display], ['3d6', '1d6', '1d6']);
 
+// Hindrance (core ability) hinders the two chosen skills, with Magic on or off, and nothing until they are chosen
+const d6 = Object.fromEntries(['Brawl', 'Shoot', 'Dodge', 'Might', 'Finesse', 'Cunning'].map(s => [s, { count: 2, diceType: 'd6' }]));
+const hindrance = (picks) => Object.values(r.computeCharacterSkills(char('sidekick', ['Hindrance'], { skillAssignments: d6, abilityChoices: { Hindrance: picks } }), data)).map(s => s.display).join(' ');
+assert.equal(hindrance(['Shoot', 'Might']), '2d6 •2d6 2d6 •2d6 2d6 2d6');
+assert.equal(hindrance([]), '2d6 2d6 2d6 2d6 2d6 2d6');
+// Its rule against no-dice and no-action abilities holds in both directions
+for (const n of ['Two-Fisted', 'Brainy', 'Beast']) assert.deepEqual(errors(n, char('sidekick', ['Hindrance'])), ['Incompatible with Hindrance'], n);
+assert.deepEqual(errors('Agile', char('sidekick', ['Hindrance'])), []);
+assert.deepEqual(errors('Hindrance', char('sidekick', ['Brainy'])), ['Incompatible with no-dice abilities']);
+// A skill pick must be a plain string, or the editor never shows the picker
+for (const a of [...Object.values(data.abilities).flat(), ...data.magic.abilities])
+    for (const e of a.effects) if (Array.isArray(e.target)) assert.equal(e.target.some(t => t.startsWith('pick')), false, a.name);
+
 // Every ready-made caster computes to the dice printed on its card and has a legal build
 const printed = {
     'Hanamura Sumire': '•2d6 — 4d8 4d8 2d6 3d8',
