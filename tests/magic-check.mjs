@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const data = JSON.parse(readFileSync(new URL('../PulpAlley_Data.json', import.meta.url), 'utf8'));
 const engine = html.slice(html.indexOf('// 4. VALIDATION ENGINE'), html.indexOf('// 5b. TOPBAR COMPONENT'));
 const constants = html.match(/const SKILLS = [\s\S]*?const DICE_ORDER = .*?;/)[0];
-const r = new Function(`${constants}\n${engine}\nreturn { getSpellSlots, isCaster, getSpells, spellbookFits, validateAbilityForCharacter, getArcaneAbilities, computeCharacterSkills, getUsedSlots, getTotalSlots, getMaxSidekicks, getAssociateAbilities };`)();
+const r = new Function(`${constants}\n${engine}\nreturn { getSpellSlots, isCaster, getSpells, spellbookFits, validateAbilityForCharacter, getArcaneAbilities, computeCharacterSkills, getUsedSlots, getTotalSlots, getGrantOptions, getMaxSidekicks, getAssociateAbilities };`)();
 
 const league = (rules = {}, extra = {}) => ({ characters: [], perks: [], associates: [], optionalRules: { magic: true, ...rules }, ...extra });
 const char = (type, abilities = [], extra = {}) => {
@@ -64,6 +64,15 @@ assert.deepEqual(errors('Hindrance', char('sidekick', ['Brainy'])), ['Incompatib
 // A skill pick must be a plain string, or the editor never shows the picker
 for (const a of [...Object.values(data.abilities).flat(), ...data.magic.abilities])
     for (const e of a.effects) if (Array.isArray(e.target)) assert.equal(e.target.some(t => t.startsWith('pick')), false, a.name);
+
+// Every free ability on offer is a real one: Creeper offers the whole Epic group, Beast its own list
+const everyAbility = new Set(Object.values(data.abilities).flat().map(a => a.name));
+for (const a of Object.values(data.abilities).flat())
+    for (const e of a.effects) if (e.type === 'grantFreeAbilities')
+        for (const n of r.getGrantOptions(e, data)) assert(everyAbility.has(n), `${a.name} offers "${n}"`);
+const grant = (group, name) => r.getGrantOptions(data.abilities[group].find(a => a.name === name).effects.find(e => e.type === 'grantFreeAbilities'), data);
+assert.equal(grant('epic', 'Creeper').length, data.abilities.epic.length);
+assert.equal(grant('level1', 'Beast').length, 9);
 
 // Every ready-made caster computes to the dice printed on its card and has a legal build
 const printed = {
