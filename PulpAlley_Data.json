@@ -70,7 +70,7 @@
       { "name": "Speedy", "level": 1, "description": "You may move up to 16\" instead of 12\".", "effects": [{"type":"narrative"}], "restrictions": [], "incompatibleWith": [] },
       { "name": "Swarm", "level": 1, "description": "You may play a peril from your Fortune hand on an enemy when they come into contact or activate in contact with you.", "effects": [{"type":"narrative"}], "restrictions": [], "incompatibleWith": [] },
       { "name": "Trick", "level": 1, "description": "Once per turn, you may discard to gain a +1 bonus to Shoot or Finesse.", "effects": [{"type":"narrative"}], "restrictions": [], "incompatibleWith": [] },
-      { "name": "True Believer", "level": 1, "description": "(Followers, Allies, and Sidekicks only) Reduce Shoot to no-dice. When rolling for any other skill, you roll a number of dice equal to your character level. You ignore all modifiers except Fortune card effects. You can never have any other abilities.", "effects": [{"type":"setNoDice","target":["Shoot"]},{"type":"narrative"}], "restrictions": ["notLeader"], "incompatibleWith": ["all"] },
+      { "name": "True Believer", "level": 1, "description": "(Followers, Allies, and Sidekicks only) Reduce Shoot to no-dice. When rolling for any other skill, you roll a number of dice equal to your character level. You ignore all modifiers except Fortune card effects. You can never have any other abilities.", "effects": [{"type":"setNoDice","target":["Shoot"]},{"type":"narrative"}], "restrictions": ["follower","ally","sidekick","gang"], "incompatibleWith": ["all"] },
       { "name": "Two-Fisted", "level": 1, "description": "Add +1 die to two skills. Reduce Shoot to no-dice.", "effects": [{"type":"addDice","count":1,"target":"pick2"},{"type":"setNoDice","target":["Shoot"]}], "restrictions": [], "incompatibleWith": [] },
       { "name": "Winged", "level": 1, "description": "You may fly up to 16\" and ignore the intervening terrain and characters. You cannot fly and shoot during the same activation when you are at ground level.", "effects": [{"type":"narrative"}], "restrictions": [], "incompatibleWith": [] }
     ],
@@ -298,7 +298,7 @@
         "level": 3,
         "description": "(Sidekick only) Once per turn, when your Leader is attacked and you are within 3\", you may immediately swap locations with the Leader. Resolve the attack against you — instead of the Leader.",
         "effects": [{"type":"narrative"}],
-        "restrictions": ["sidekickOnly"],
+        "restrictions": ["sidekick"],
         "incompatibleWith": []
       },
       {
@@ -976,7 +976,6 @@
         "level": "gang",
         "description": "This gang fills only one roster slot. Mobs roll 1d6 for all skills — including fighting. Mobs ignore all modifiers except for Fortune card effects.",
         "effects": [
-          {"type":"modifyRosterSlots","count":-1,"restriction":"gangOnly"},
           {"type":"narrative"}
         ],
         "restrictions": [],
@@ -1016,6 +1015,7 @@
     {
       "name": "Amphibians", "slotCost": 1, "category": "background",
       "description": "One or more characters on this roster may include the Aquatic ability in addition to their starting abilities.",
+      "extraAbility": "Aquatic",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
@@ -1070,6 +1070,7 @@
     {
       "name": "Reanimated", "slotCost": 1, "category": "background",
       "description": "One or more characters on this roster may include the Reanimated ability in addition to their starting abilities.",
+      "extraAbility": "Reanimated",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
@@ -1088,6 +1089,7 @@
     {
       "name": "Specialists", "slotCost": 1, "category": "background",
       "description": "Reduce three of your leader\u2019s skills by one dice-type. All other colleagues raise one skill to the next higher dice-type. Note, your Leader cannot have any no-dice skills.",
+      "effects": { "leader": [{"type":"shiftDown","target":"pick3"}], "others": [{"type":"shiftUp","target":"pick1"}] },
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": "specialists"
     },
@@ -1118,6 +1120,7 @@
     {
       "name": "Animals", "slotCost": 2, "category": "background",
       "description": "One or more characters on this roster may include the Animal ability in addition to their starting abilities.",
+      "extraAbility": "Animal",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
@@ -1148,6 +1151,7 @@
     {
       "name": "Flyers", "slotCost": 2, "category": "background",
       "description": "One or more characters on this roster may include the Winged ability in addition to their starting abilities.",
+      "extraAbility": "Winged",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
@@ -1172,6 +1176,7 @@
     {
       "name": "Noblesse", "slotCost": 2, "category": "background",
       "description": "One or more characters on this roster may include the Noblesse ability in addition to their starting abilities.",
+      "extraAbility": "Noblesse",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
@@ -1184,12 +1189,14 @@
     {
       "name": "Riders", "slotCost": 2, "category": "background",
       "description": "One or more characters on this roster may include the Mounted ability in addition to their starting abilities.",
+      "extraAbility": "Mounted",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
     {
       "name": "Shapeshifters", "slotCost": 2, "category": "background",
       "description": "One or more characters on this roster may include the Shapeshifters ability in addition to their starting abilities.",
+      "extraAbility": "Shapeshifter",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
@@ -1208,24 +1215,28 @@
     {
       "name": "Daredevil Adventurers", "slotCost": 3, "category": "background",
       "description": "One or more characters on this roster may include the Daredevil ability in addition to their starting abilities.",
+      "extraAbility": "Daredevil",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
     {
       "name": "Eagle-Eyed Troopers", "slotCost": 3, "category": "background",
       "description": "One or more characters on this roster may include the Eagle-Eyed ability in addition to their starting abilities.",
+      "extraAbility": "Eagle-Eyed",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
     {
       "name": "Intrepid Explorers", "slotCost": 3, "category": "background",
       "description": "One or more characters on this roster may include the Intrepid ability in addition to their starting abilities.",
+      "extraAbility": "Intrepid",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
     {
       "name": "Shadowy Agents", "slotCost": 3, "category": "background",
       "description": "One or more characters on this roster may include the Shadowy ability in addition to their starting abilities.",
+      "extraAbility": "Shadowy",
       "prerequisites": [], "restrictions": [],
       "leagueStructureOverride": null
     },
@@ -1308,9 +1319,9 @@
         {
           "rank": 4, "reputationRequired": 125,
           "perks": [
-            { "name": "Mantle of Honour", "description": "Raise your Leader\u2019s Shoot and Finesse one dice-type (max. d12)." },
-            { "name": "Mantle of Discovery", "description": "Raise your Leader\u2019s Dodge and Cunning one dice-type (max. d12)." },
-            { "name": "Mantle of Protection", "description": "Raise your Leader\u2019s starting Health one dice-type (max. d12)." }
+            { "name": "Mantle of Honour", "description": "Raise your Leader\u2019s Shoot and Finesse one dice-type (max. d12).", "effects": [{"type":"shiftUp","target":["Shoot","Finesse"]}] },
+            { "name": "Mantle of Discovery", "description": "Raise your Leader\u2019s Dodge and Cunning one dice-type (max. d12).", "effects": [{"type":"shiftUp","target":["Dodge","Cunning"]}] },
+            { "name": "Mantle of Protection", "description": "Raise your Leader\u2019s starting Health one dice-type (max. d12).", "effects": [{"type":"shiftHealthUp"}] }
           ]
         }
       ]
@@ -1339,15 +1350,15 @@
           "perks": [
             { "name": "Ring of Fellowship", "description": "Your league gains the Network of Supporters perk. You cannot select this option if you already have this perk or Ancient Sect." },
             { "name": "Ring of War", "description": "Your league gains the Call to Arms perk. You cannot select this option if you already have this perk or Overlord." },
-            { "name": "Ring of Fire", "description": "Your league gains the Daredevil Adventurers perk. You cannot select this option if you already have this perk." }
+            { "name": "Ring of Fire", "description": "Your league gains the Daredevil Adventurers perk. You cannot select this option if you already have this perk.", "grantsPerk": "Daredevil Adventurers" }
           ]
         },
         {
           "rank": 4, "reputationRequired": 125,
           "perks": [
-            { "name": "Spirit of the Eagle", "description": "Raise your Leader\u2019s Shoot and Finesse one dice-type (max. d12)." },
-            { "name": "Spirit of the Wolf", "description": "Raise your Leader\u2019s Brawl and Might one dice-type (max. d12)." },
-            { "name": "Spirit of the Jaguar", "description": "Raise your Leader\u2019s starting Health one die-type (max. d12)." }
+            { "name": "Spirit of the Eagle", "description": "Raise your Leader\u2019s Shoot and Finesse one dice-type (max. d12).", "effects": [{"type":"shiftUp","target":["Shoot","Finesse"]}] },
+            { "name": "Spirit of the Wolf", "description": "Raise your Leader\u2019s Brawl and Might one dice-type (max. d12).", "effects": [{"type":"shiftUp","target":["Brawl","Might"]}] },
+            { "name": "Spirit of the Jaguar", "description": "Raise your Leader\u2019s starting Health one die-type (max. d12).", "effects": [{"type":"shiftHealthUp"}] }
           ]
         }
       ]
@@ -1376,15 +1387,15 @@
           "perks": [
             { "name": "Triumph of Will", "description": "Your league gains the Overlord perk. You cannot select this option if you already have this perk or Call to Arms." },
             { "name": "Soul Pact", "description": "Your league gains the Dark Pact perk. You cannot select this option if you already have this perk or Bastion of Science." },
-            { "name": "Obscure by Clouds", "description": "Your league gains the Shadowy Agents perk. You cannot select this option if you already have this perk." }
+            { "name": "Obscure by Clouds", "description": "Your league gains the Shadowy Agents perk. You cannot select this option if you already have this perk.", "grantsPerk": "Shadowy Agents" }
           ]
         },
         {
           "rank": 4, "reputationRequired": 125,
           "perks": [
-            { "name": "Saucer of Secrets", "description": "Raise your Leader\u2019s Dodge and Cunning one dice-type (max. d12)." },
-            { "name": "The Final Cut", "description": "Raise your Leader\u2019s Brawl and Might one dice-type (max. d12)." },
-            { "name": "Endless River", "description": "Raise your Leader\u2019s starting Health one dice-type (max. d12)." }
+            { "name": "Saucer of Secrets", "description": "Raise your Leader\u2019s Dodge and Cunning one dice-type (max. d12).", "effects": [{"type":"shiftUp","target":["Dodge","Cunning"]}] },
+            { "name": "The Final Cut", "description": "Raise your Leader\u2019s Brawl and Might one dice-type (max. d12).", "effects": [{"type":"shiftUp","target":["Brawl","Might"]}] },
+            { "name": "Endless River", "description": "Raise your Leader\u2019s starting Health one dice-type (max. d12).", "effects": [{"type":"shiftHealthUp"}] }
           ]
         }
       ]
@@ -1458,22 +1469,22 @@
     { "threshold": 10, "name": "Local Support", "description": "You may re-roll your Random Event once per scenario. As always, you must take the new result if you choose to re-roll." },
     { "threshold": 15, "name": "Training", "description": "Your league earns +1 Experience. This point may be saved or used now." },
     { "threshold": 20, "name": "Surplus", "description": "Your league earns +1 Resource point. Select one: Tips, Backup, Gear, or Contacts." },
-    { "threshold": 25, "name": "Regional Influence", "description": "Your league roster is expanded by +1 slot." },
+    { "threshold": 25, "name": "Regional Influence", "description": "Your league roster is expanded by +1 slot.", "effect": {"type":"modifyRosterSlots","count":1} },
     { "threshold": 30, "name": "Secret Invitation", "description": "Pick a Secret Society to join and then select a Rank 1 perk from your Secret Society." },
     { "threshold": 35, "name": "Underworld Contacts", "description": "Shift your dice-type up one when rolling for starting Director (d12 max)." },
     { "threshold": 40, "name": "Bolster", "description": "Your league earns +1 Experience. This point may be saved or used now." },
     { "threshold": 45, "name": "Payoff", "description": "Your league earns +1 Resource point. Select one: Tips, Backup, Gear, or Contacts." },
-    { "threshold": 50, "name": "Accomplice", "description": "Your league roster gains +1 slot to use for an Associate only. Maximum number of Associates is increased to 3." },
+    { "threshold": 50, "name": "Accomplice", "description": "Your league roster gains +1 slot to use for an Associate only. Maximum number of Associates is increased to 3.", "effect": {"type":"modifyRosterSlots","count":1,"restriction":"associateOnly"} },
     { "threshold": 55, "name": "Secret Meeting", "description": "Select a Rank 2 perk from your Secret Society." },
     { "threshold": 60, "name": "Privileged Access", "description": "On turn #1 of the scenario, you draw +1 Fortune card." },
     { "threshold": 65, "name": "Advanced Training", "description": "Your league earns +1 Experience. This point may be saved or used now." },
     { "threshold": 70, "name": "Fortuitous Discovery", "description": "Your league earns +1 Resource point. Select one: Tips, Backup, Gear, or Contacts." },
-    { "threshold": 75, "name": "Known Associate", "description": "Your league roster gains +1 slot to use for an Associate only. Maximum number of Associates is increased to 4." },
+    { "threshold": 75, "name": "Known Associate", "description": "Your league roster gains +1 slot to use for an Associate only. Maximum number of Associates is increased to 4.", "effect": {"type":"modifyRosterSlots","count":1,"restriction":"associateOnly"} },
     { "threshold": 80, "name": "Secret Agenda", "description": "Select a Rank 3 perk from your Secret Society." },
     { "threshold": 85, "name": "Nationally Recognized", "description": "Shift the die-type up one for your Leader\u2019s first Recovery check of each scenario (d12 max)." },
     { "threshold": 90, "name": "Guru", "description": "Your league earns +1 Experience. This point may be saved or used now." },
     { "threshold": 95, "name": "Windfall", "description": "Your league earns +1 Resource point. Select one: Tips, Backup, Gear, or Contacts." },
-    { "threshold": 100, "name": "World Famous", "description": "Your league roster is expanded by +1 slot." },
+    { "threshold": 100, "name": "World Famous", "description": "Your league roster is expanded by +1 slot.", "effect": {"type":"modifyRosterSlots","count":1} },
     { "threshold": 125, "name": "Secret War", "description": "Select a Rank 4 perk from your Secret Society." },
     { "threshold": 150, "name": "Government Contacts", "description": "You gain +1 Tips before each scenario. This point may be saved or used for the upcoming scenario." },
     { "threshold": 175, "name": "Legendary", "description": "Your league earns +1 Experience. This point may be saved or used now. You earn an extra +1 XP each time you gain an additional 25 Reputation points." }
