@@ -962,6 +962,10 @@
             ...(gameData.magic?.research || []),
         ];
 
+        // A grant lists ability names, or a whole group such as "level1" or "epic"
+        const getGrantOptions = (effect, gameData) =>
+            effect.fromList.flatMap(entry => gameData.abilities[entry]?.map(a => a.name) || [entry]);
+
         // ── Magic (Pulp Alley: Magic) ──
         const isMagicOn = (league, gameData) => !!(league?.optionalRules?.magic && gameData.magic);
 
@@ -1949,8 +1953,9 @@
                 if (ability) {
                     ability.effects.filter(e => e.type === 'grantFreeAbilities').forEach(eff => {
                         // Remove the free abilities granted by this parent, not the ones this character type always has (Epic: Monster)
-                        newFree.forEach(f => delete newChoices[f]);
-                        newFree = newFree.filter(f => (template.freeAbilities || []).includes(f));
+                        const granted = getGrantOptions(eff, gameData).filter(f => !(template.freeAbilities || []).includes(f));
+                        granted.forEach(f => { if (newFree.includes(f)) delete newChoices[f]; });
+                        newFree = newFree.filter(f => !granted.includes(f));
                     });
                 }
                 onUpdate({ ...character, abilities: newAbilities, abilityChoices: newChoices, abilityFlavourNames: newFlavour, freeAbilities: newFree });
@@ -2099,11 +2104,7 @@
                         {/* Grant free abilities prompt */}
                         {grantEffects.map((eff, i) => {
                             const needed = eff.count;
-                            const fromList = eff.fromList;
-                            // Resolve "level1" to all level 1 abilities
-                            const availableForGrant = fromList.includes('level1')
-                                ? gameData.abilities.level1.map(a => a.name)
-                                : fromList;
+                            const availableForGrant = getGrantOptions(eff, gameData);
                             const currentFree = freeAbilities.filter(f => availableForGrant.includes(f));
                             const stillNeeded = needed - currentFree.length;
 
@@ -2209,8 +2210,7 @@
                             if (!pAb) return false;
                             return pAb.effects.some(e => {
                                 if (e.type !== 'grantFreeAbilities') return false;
-                                const list = e.fromList.includes('level1') ? gameData.abilities.level1.map(a => a.name) : e.fromList;
-                                return list.includes(f);
+                                return getGrantOptions(e, gameData).includes(f);
                             });
                         });
                         return !isFromGrant;
