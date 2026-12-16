@@ -167,6 +167,7 @@
             weapon: null,
             gangModels: type === 'gang' ? 5 : null,
             extraAbilitySlots: type === 'epic' ? 0 : undefined,
+            spells: [],
             ...(template || {}),
         });
 
@@ -210,8 +211,12 @@
                 cultAssets: false,
                 gifts: false,
                 quickReference: true,
+                spellCards: true,
+                magicRules: false,
+                spellReference: false,
+                arcaneAssets: false,
             },
-            optionalRules: { weapons: false, supers: false, deadAlive: false, heartless: false, roadWarriors: false, scavengeAndSurvive: false, singleShot: false },
+            optionalRules: { weapons: false, supers: false, magic: false, deadAlive: false, heartless: false, roadWarriors: false, scavengeAndSurvive: false, singleShot: false },
         });
 
         // LocalStorage helpers
@@ -229,12 +234,11 @@
             catch (e) { console.warn('Could not save league index:', e); }
         };
 
+        // Leagues saved before a print option existed get that option's default
+        const withPrintDefaults = (league) => league && { ...league, printSettings: { ...EMPTY_LEAGUE().printSettings, ...league.printSettings } };
+
         const loadLeague = (id) => {
-            try {
-                const league = JSON.parse(localStorage.getItem(LEAGUE_PREFIX + id));
-                if (league && !league.printSettings) league.printSettings = EMPTY_LEAGUE().printSettings;
-                return league;
-            }
+            try { return withPrintDefaults(JSON.parse(localStorage.getItem(LEAGUE_PREFIX + id))); }
             catch { return null; }
         };
 
@@ -352,6 +356,12 @@
                 .health-cell { flex: 1; text-align: center; padding: 2px 1px; font-size: 7px; font-weight: bold; }
                 .health-down { color: #8b6914; background: rgba(139,105,20,0.1); }
                 .health-out { color: #8b1a1a; background: rgba(139,26,26,0.1); }
+                .spell-title { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px; color: #fff; font-family: 'Playfair Display', Georgia, serif; font-weight: bold; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                .spell-icon { background: #f4ead5; color: #2a1f0e; border-radius: 50%; width: 18px; height: 18px; line-height: 18px; text-align: center; font-size: 11px; }
+                .spell-body { flex: 1; padding: 5px 6px; text-align: center; line-height: 1.35; font-size: 11px; overflow: hidden; }
+                .spell-body > div { margin-bottom: 5px; }
+                .spell-casting { font-size: 14px; font-weight: bold; }
+                .spell-miscast { border-top: 1px solid #a89060; padding: 4px 6px; text-align: center; font-size: 8px; color: #5a4a2e; }
                 .associates { break-inside: avoid; page-break-inside: avoid; margin-top: 12px; border: 2px solid #3b2a1a; border-radius: 6px; padding: 10px; background: linear-gradient(145deg, #d4c5a9, #c4b48e); }
                 .associates h2 { font-family: 'Playfair Display', Georgia, serif; font-size: 14px; font-weight: bold; border-bottom: 1px solid #a89060; margin: 0 0 6px; padding-bottom: 3px; color: #2a1f0e; }
                 .ref-card { break-inside: avoid; page-break-inside: avoid; border: 2px solid #000; border-radius: 4px; padding: 12px; margin-top: 16px; background: #fff; }
@@ -381,13 +391,15 @@
             // ── CHARACTER CARDS ──
             const cardsHTML = buildCards(league, gameData, activeGenre, allAbPool, COMBAT_SKILLS, ACTION_SKILLS, HEALTH_TRACK, getHealthDie, esc);
 
+            const spellCardsHTML = buildSpellCards(league, gameData, ps, esc);
+
             // ── ASSOCIATES ──
             const associatesHTML = buildAssociates(league, gameData, esc);
 
             // ── REFERENCE TABLES ──
             const refHTML = buildAllReferenceTables(league, gameData, ps, refCard, esc);
 
-            return '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + esc(league.name) + ' — League Roster</title><style>' + css + '</style></head><body>' + headerHTML + '<div class="cards">' + cardsHTML + '</div>' + associatesHTML + refHTML + '</body></html>';
+            return '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + esc(league.name) + ' — League Roster</title><style>' + css + '</style></head><body>' + headerHTML + '<div class="cards">' + cardsHTML + spellCardsHTML + '</div>' + associatesHTML + refHTML + '</body></html>';
         };
 
         // ── buildHeader ──
@@ -416,12 +428,14 @@
             const rules = league.optionalRules || {};
             const coreDescriptions = {
                 weapons: 'Characters may equip weapons (Ranged and Melee). Each character may carry one weapon.',
+                magic: 'Uses Pulp Alley: Magic. Spellcasters, Arcane Abilities, Associates Arcanum and Arcane Assets are allowed.',
                 supers: 'Allows Epic characters in the league roster. Epic characters cost 5 roster slots and have access to Epic Abilities.',
             };
             const allSettings = [
                 { key: 'weapons', label: 'Weapons', description: coreDescriptions.weapons },
                 { key: 'supers', label: 'Supers', description: coreDescriptions.supers },
-                ...(gameData.optionalSettings || []).map(s => ({ key: s.name, label: s.label, description: s.description })),
+                { key: 'magic', label: 'Magic', description: coreDescriptions.magic },
+                ...getOptionalSettings(league, gameData).map(s => ({ key: s.name, label: s.label, description: s.description })),
             ];
             const active = allSettings.filter(s => rules[s.key]);
             if (active.length > 0) {
@@ -524,6 +538,10 @@
                     html += '</div>';
                 }
 
+                // Spellbook
+                const spells = isCaster(character, league, gameData) ? getSpells(character, gameData) : [];
+                if (spells.length > 0) html += `<div class="weapon-row"><b style="color:#8b1a1a">Spells:</b> ${esc(spells.map(s => s.name).join(', '))}</div>`;
+
                 // Abilities
                 html += '<div class="abilities">';
                 if (abDetails.length > 0) {
@@ -573,6 +591,21 @@
             return html;
         };
 
+        // ── buildSpellCards ──
+        const buildSpellCards = (league, gameData, ps, esc) => {
+            if (!ps.spellCards) return '';
+            return league.characters.filter(c => isCaster(c, league, gameData)).flatMap(c => getSpells(c, gameData).map(s => `<div class="card">
+                <div class="spell-title" style="background:${SPELL_BRANCH_COLORS[s.branch]}"><span>${s.level}</span><span>${esc(s.name)}</span><span class="spell-icon">${SPELL_ICONS[s.icon]}</span></div>
+                <div class="spell-body">
+                    <div>${esc(spellType(s))}</div>
+                    ${s.range == null ? '' : `<div>Target: ${esc(spellTarget(s))}</div>`}
+                    <div class="spell-casting">${esc(spellCasting(s))}</div>
+                    <div>${esc(s.effect)}</div>
+                </div>
+                <div class="spell-miscast">No successes: X Horror cards, then check for a Vortex (Magic p.7)<br>Channel icon: ${esc(s.icon)} | ${esc(c.name || 'Unnamed')}</div>
+            </div>`)).join('');
+        };
+
         // ── buildAssociates ──
         const buildAssociates = (league, gameData, esc) => {
             if (!league.associates || league.associates.length === 0) return '';
@@ -580,9 +613,11 @@
             html += '<h2>Associates</h2>';
             league.associates.forEach(assoc => {
                 html += '<div style="margin-bottom:6px;font-size:10px;font-family:\'Special Elite\',monospace">';
-                html += `<span style="font-weight:bold">${esc(assoc.name || 'Unnamed')}: </span>`;
+                const caster = league.characters.find(c => c.id === assoc.linkedCasterId);
+                const linked = caster && (assoc.abilities || []).some(n => isArcaneAssociateAbility(n, gameData)) ? ` (linked to ${esc(caster.name || 'Unnamed')})` : '';
+                html += `<span style="font-weight:bold">${esc(assoc.name || 'Unnamed')}${linked}: </span>`;
                 const parts = (assoc.abilities || []).map(aName => {
-                    const ab = (gameData.associateAbilities || []).find(a => a.name === aName);
+                    const ab = [...(gameData.associateAbilities || []), ...(gameData.magic?.associateAbilities || [])].find(a => a.name === aName);
                     return esc(aName) + (ab ? ` \u2014 ${esc(ab.description)}` : '');
                 });
                 html += parts.join(' | ');
@@ -713,7 +748,7 @@
             // 9. Associate Abilities
             if (ps.associateAbilities && gameData.associateAbilities) {
                 let c = '';
-                gameData.associateAbilities.forEach(a => {
+                getAssociateAbilities(league, gameData).forEach(a => {
                     c += `<div style="margin-bottom:3px"><b>${esc(a.name)}</b> — ${esc(a.description)}</div>`;
                 });
                 html += refCard('Associate Abilities', c);
@@ -826,6 +861,22 @@
                 html += refCard('Gifts', c);
             }
 
+            // 20-22. Magic
+            if (isMagicOn(league, gameData)) {
+                const { magic } = gameData;
+                if (ps.magicRules) {
+                    html += refCard('Magic Rules Summary', '<div style="margin-bottom:6px;font-style:italic">Our own short summary. Page numbers refer to the Pulp Alley: Magic book, which has the full rules.</div>' + magic.reference.map(r => `<div style="margin-bottom:3px"><b>${esc(r.name)}</b> — ${esc(r.text)}</div>`).join(''));
+                }
+                if (ps.spellReference) {
+                    const rows = magic.spells.map(s => `<tr><td><b style="color:${SPELL_BRANCH_COLORS[s.branch]}">${esc(s.name)}</b></td><td>${s.level}</td><td>${esc(spellType(s))}</td><td>${esc(spellTarget(s))}</td><td>${esc(spellCasting(s))}</td><td>${esc(s.icon)}</td><td>${esc(s.effect)}</td></tr>`).join('');
+                    html += refCard('Spells', `<table class="ref-table"><thead><tr><th>Spell</th><th>Lvl</th><th>Type</th><th>Target</th><th>Casting</th><th>Icon</th><th>Effect</th></tr></thead><tbody>${rows}</tbody></table>`);
+                }
+                if (ps.arcaneAssets) {
+                    const rows = magic.assets.assets.map(a => `<tr><td>${esc(a.name)}${a.casterOnly ? ' (caster-only)' : ''}</td><td>${a.cost}</td><td>${esc(a.description)}</td></tr>`).join('');
+                    html += refCard('Arcane Assets', `<div style="margin-bottom:6px;font-style:italic">${esc(magic.assets.rules)}</div><table class="ref-table"><thead><tr><th>Name</th><th>Cost</th><th>Description</th></tr></thead><tbody>${rows}</tbody></table>`);
+                }
+            }
+
             return html;
         };
 
@@ -855,15 +906,18 @@
             };
 
             useEffect(() => {
-                // 1. Try localStorage cache first
-                const cached = localStorage.getItem(DATA_CACHE_KEY);
-                if (cached) { try { onLoad(JSON.parse(cached)); return; } catch(e) {} }
-
-                // 2. Try auto-fetching PulpAlley_Data.json from same directory
+                // Fetch first so data updates reach returning users; the cached copy is only the fallback
+                // (offline, or index.html opened from disk). A cache without `magic` predates that data: ask for the file.
                 fetch('PulpAlley_Data.json')
                     .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
-                    .then(text => { try { cacheAndLoad(text); } catch(e) { setStatus('manual'); } })
-                    .catch(() => setStatus('manual'));
+                    .then(cacheAndLoad)
+                    .catch(() => {
+                        try {
+                            const cached = JSON.parse(localStorage.getItem(DATA_CACHE_KEY));
+                            if (cached?.magic) { onLoad(cached); return; }
+                        } catch(e) {}
+                        setStatus('manual');
+                    });
             }, []);
 
             if (status === 'loading') return (
@@ -904,7 +958,63 @@
             ...gameData.abilities.level3,
             ...gameData.abilities.level4,
             ...(gameData.abilities.gang || []),
+            ...(gameData.magic?.abilities || []),
+            ...(gameData.magic?.research || []),
         ];
+
+        // ── Magic (Pulp Alley: Magic) ──
+        const isMagicOn = (league, gameData) => !!(league?.optionalRules?.magic && gameData.magic);
+
+        const getOptionalSettings = (league, gameData) => [
+            ...(gameData.optionalSettings || []),
+            ...(isMagicOn(league, gameData) ? gameData.magic.settings : []),
+        ];
+
+        const getAssociateAbilities = (league, gameData) => [
+            ...(gameData.associateAbilities || []),
+            ...(isMagicOn(league, gameData) ? gameData.magic.associateAbilities : []),
+        ];
+
+        const isArcaneAssociateAbility = (name, gameData) => (gameData.magic?.associateAbilities || []).some(a => a.name === name);
+
+        // Arcane abilities this character may browse. Research abilities can only be gained by spending XP.
+        // Gangs keep their own ability list, so the only Arcane Ability they can start with is Acolytes.
+        const getArcaneAbilities = (character, maxLevel, league, gameData, viaXp) => {
+            if (!isMagicOn(league, gameData)) return [];
+            const isGang = character.type === 'gang';
+            return [
+                ...gameData.magic.abilities.filter(a => !!a.gangOnly === isGang),
+                ...(viaXp ? gameData.magic.research : []),
+            ].filter(a => a.level <= maxLevel);
+        };
+
+        // One entry per spell the character may know: the highest spell level that slot can hold, highest first.
+        // Empty means the character is not a spellcaster.
+        const getSpellSlots = (character, league, gameData) => {
+            if (!isMagicOn(league, gameData)) return [];
+            const names = [...(character.abilities || []), ...(character.freeAbilities || [])];
+            const level = character.level || 1;
+            const slots = [];
+            if (names.includes('Spellcraft')) for (let i = 0; i < level; i++) slots.push(level);
+            if (names.includes('Innate Talent') || names.includes('Acolytes') || (league.optionalRules.magicRealmOfMagic && level >= 2)) slots.push(level);
+            if (slots.length === 0) return [];
+            gameData.magic.research.filter(r => names.includes(r.name)).forEach(r => slots.push(Math.min(r.spellSlotMaxLevel, level)));
+            return slots.sort((a, b) => b - a);
+        };
+
+        const isCaster = (character, league, gameData) => getSpellSlots(character, league, gameData).length > 0;
+
+        const getSpells = (character, gameData) => (character.spells || []).map(n => (gameData.magic?.spells || []).find(s => s.name === n)).filter(Boolean);
+
+        // Both lists sorted high to low: the spells fit if each one fits the slot at its position.
+        const spellbookFits = (spells, slots) =>
+            spells.length <= slots.length && spells.map(s => s.level).sort((a, b) => b - a).every((lvl, i) => lvl <= slots[i]);
+
+        const SPELL_BRANCH_COLORS = { Red: '#a32a22', Blue: '#2f5f8f', Green: '#3c7a2c' };
+        const SPELL_ICONS = { Bolt: '\u26A1', People: '\u{1F465}', Flame: '\u{1F525}', Lock: '\u{1F512}', Magnifier: '\u{1F50D}', Gear: '\u2699' };
+        const spellType = (s) => s.type + (s.singleTarget ? ' / Single-Target' : '');
+        const spellTarget = (s) => s.range == null ? s.target : `${s.target} (max. ${s.range}")`;
+        const spellCasting = (s) => s.opposed ? `${s.skill} vs ${s.skill}` : s.skill;
 
         const getAbilitiesForLevel = (gameData, maxLevel) => {
             const all = [];
@@ -945,7 +1055,8 @@
             let used = 0;
             league.characters.forEach(c => {
                 const tmpl = getTemplate(gameData, c.type);
-                if (tmpl) used += tmpl.rosterSlotCost;
+                // League of Legends: the Sidekicks are included in the cost of the perk
+                if (tmpl && !(c.type === 'sidekick' && league.perks.includes('League of Legends'))) used += tmpl.rosterSlotCost;
                 // Epic characters can spend extra roster slots for additional abilities
                 if (c.type === 'epic' && c.extraAbilitySlots) used += c.extraAbilitySlots;
             });
@@ -960,6 +1071,7 @@
         const getAvailableSlots = (league, gameData) => getTotalSlots(league, gameData) - getUsedSlots(league, gameData);
 
         const getMaxSidekicks = (league) => {
+            if (league.perks.includes('League of Legends')) return 4;
             if (league.perks.includes('Company of Heroes')) return 2;
             return 1;
         };
@@ -972,7 +1084,7 @@
             return max;
         };
 
-        const validateAbilityForCharacter = (abilityName, character, gameData) => {
+        const validateAbilityForCharacter = (abilityName, character, gameData, league, viaXp) => {
             const errors = [];
             const ability = getAllAbilities(gameData).find(a => a.name === abilityName);
             if (!ability) {
@@ -984,6 +1096,16 @@
 
             // Level restriction
             if (ab.level > character.level) errors.push(`Requires level ${ab.level}+`);
+
+            // Magic
+            if (ab.casterOnly && !isCaster(character, league, gameData)) errors.push('Spellcasters only');
+            if (ab.grantsCaster) {
+                const rules = league?.optionalRules || {};
+                if (abilityName === 'Innate Talent' && rules.magicRealmOfMagic) errors.push('Already free (Realm of Magic)');
+                if (rules.magicNoStartingSpells && !viaXp) errors.push('No Starting Spells: gain this with XP');
+                if (rules.magicCastersAreRare && league.characters.some(c => c.id !== character.id && isCaster(c, league, gameData)))
+                    errors.push('Casters are Rare: league already has a spellcaster');
+            }
 
             // No duplicates
             if (character.abilities.includes(abilityName)) errors.push('Already selected');
@@ -1104,6 +1226,12 @@
                             }
                         });
                     }
+                    if (effect.type === 'hinder' && !abilityNames.includes(effect.negatedBy)) {
+                        effect.target.forEach(skill => {
+                            skills[skill].hindered = true;
+                            skills[skill].annotations.push(`Hindered by ${abilityName}`);
+                        });
+                    }
                     if (effect.type === 'shiftUp') {
                         effect.target.forEach(skill => {
                             if (skills[skill]) {
@@ -1144,7 +1272,8 @@
                             s.annotations.push(`Capped at ${genreMaxDice} (Gritty)`);
                         }
                         s.finalDiceType = shifted;
-                        s.display = `${s.finalCount}${s.finalDiceType}`;
+                        // A dot marks a hindered skill, as on the printed Pulp Alley cards
+                        s.display = `${s.hindered ? '\u2022' : ''}${s.finalCount}${s.finalDiceType}`;
                     }
                 }
             });
@@ -1175,8 +1304,10 @@
             const models = character.gangModels || 5;
             const combatDice = Math.ceil(models / 2);
             const skills = {};
+            // Acolytes swap the usual multi-dice skills for the one skill they picked
+            const multiDiceSkills = character.abilities.includes('Acolytes') ? (character.abilityChoices?.Acolytes || []) : ['Brawl', 'Shoot', 'Might'];
             SKILLS.forEach(skill => {
-                const isCombat = ['Brawl', 'Shoot', 'Might'].includes(skill);
+                const isCombat = multiDiceSkills.includes(skill);
                 skills[skill] = {
                     baseCount: isCombat ? combatDice : 1,
                     baseDiceType: 'd6',
@@ -1224,17 +1355,19 @@
                             }}>
                             Weapons
                         </button>
-                        <button
-                            onClick={() => updateLeague(l => ({...l, optionalRules: {...(l.optionalRules || {}), supers: !l.optionalRules?.supers}}))}
-                            title="Supers"
-                            className="px-2 py-1 rounded typewriter text-xs cursor-pointer hover:opacity-80 transition-all desktop-only no-min-height"
-                            style={{
-                                background: league.optionalRules?.supers ? 'var(--crimson)' : 'var(--ink)',
-                                color: 'var(--paper)',
-                                border: league.optionalRules?.supers ? '1px solid var(--crimson)' : '1px solid var(--ink-faded)',
-                            }}>
-                            Supers
-                        </button>
+                        {[['supers', 'Supers'], ...(gameData.magic ? [['magic', 'Magic']] : [])].map(([key, name]) => (
+                            <button key={key}
+                                onClick={() => updateLeague(l => ({...l, optionalRules: {...(l.optionalRules || {}), [key]: !l.optionalRules?.[key]}}))}
+                                title={name}
+                                className="px-2 py-1 rounded typewriter text-xs cursor-pointer hover:opacity-80 transition-all desktop-only no-min-height"
+                                style={{
+                                    background: league.optionalRules?.[key] ? 'var(--crimson)' : 'var(--ink)',
+                                    color: 'var(--paper)',
+                                    border: league.optionalRules?.[key] ? '1px solid var(--crimson)' : '1px solid var(--ink-faded)',
+                                }}>
+                                {name}
+                            </button>
+                        ))}
                         <button onClick={() => exportLeagueJSON(league)} className="cursor-pointer p-1 rounded hover:opacity-80 desktop-only no-min-height" style={{color:'var(--paper)'}} title="Export JSON">
                             <Icons.Download size={16} />
                         </button>
@@ -1285,16 +1418,18 @@
                             }}>
                             {league.optionalRules?.weapons ? '✓ ' : ''}Weapons
                         </button>
-                        <button
-                            onClick={() => updateLeague(l => ({...l, optionalRules: {...(l.optionalRules || {}), supers: !l.optionalRules?.supers}}))}
-                            className="flex-1 py-2 rounded typewriter text-xs cursor-pointer hover:opacity-80 transition-all no-min-height"
-                            style={{
-                                background: league.optionalRules?.supers ? 'var(--crimson)' : 'var(--ink)',
-                                color: 'var(--paper)',
-                                border: league.optionalRules?.supers ? '1px solid var(--crimson)' : '1px solid var(--ink-faded)',
-                            }}>
-                            {league.optionalRules?.supers ? '✓ ' : ''}Supers
-                        </button>
+                        {[['supers', 'Supers'], ...(gameData.magic ? [['magic', 'Magic']] : [])].map(([key, name]) => (
+                            <button key={key}
+                                onClick={() => updateLeague(l => ({...l, optionalRules: {...(l.optionalRules || {}), [key]: !l.optionalRules?.[key]}}))}
+                                className="flex-1 py-2 rounded typewriter text-xs cursor-pointer hover:opacity-80 transition-all no-min-height"
+                                style={{
+                                    background: league.optionalRules?.[key] ? 'var(--crimson)' : 'var(--ink)',
+                                    color: 'var(--paper)',
+                                    border: league.optionalRules?.[key] ? '1px solid var(--crimson)' : '1px solid var(--ink-faded)',
+                                }}>
+                                {league.optionalRules?.[key] ? '✓ ' : ''}{name}
+                            </button>
+                        ))}
                     </div>
                     {/* Navigation grid */}
                     <div className="grid grid-cols-2 gap-2 mb-2">
@@ -1497,10 +1632,11 @@
             const hasMastermind = league.perks.includes('Mastermind');
             const hasLoL = league.perks.includes('League of Legends');
             const supersEnabled = league.optionalRules?.supers;
+            const skCost = hasLoL ? 0 : 3;
 
             const options = [
                 { type: 'leader', label: 'Leader', cost: 0, desc: '', disabled: hasLeader || hasMastermind || hasLoL, reason: hasLeader ? 'Already have a Leader' : hasMastermind ? 'Mastermind: no Leader' : hasLoL ? 'League of Legends: no Leader' : '' },
-                { type: 'sidekick', label: 'Sidekick', cost: 3, desc: '', disabled: sidekickCount >= maxSK || available < 3, reason: sidekickCount >= maxSK ? `Max ${maxSK} Sidekick(s)` : 'Not enough slots' },
+                { type: 'sidekick', label: 'Sidekick', cost: skCost, desc: '', disabled: sidekickCount >= maxSK || available < skCost, reason: sidekickCount >= maxSK ? `Max ${maxSK} Sidekick(s)` : 'Not enough slots' },
                 { type: 'ally', label: 'Ally', cost: 2, desc: '', disabled: available < 2, reason: 'Not enough slots' },
                 { type: 'follower', label: 'Follower', cost: 1, desc: '', disabled: available < 1, reason: 'Not enough slots' },
                 { type: 'gang', label: 'Gang', cost: 2, desc: '', disabled: available < 2, reason: 'Not enough slots' },
@@ -1510,6 +1646,7 @@
             // Filter: Duo perk restricts to leader+sidekick only
             const isDuo = league.perks.includes('Duo');
             const isCompanions = league.perks.includes('Companions');
+            const sidekickBlocked = isCompanions || options.find(o => o.type === 'sidekick').disabled;
 
             return (
                 <div className="fixed inset-0 z-50 flex items-center justify-center" style={{background:'rgba(0,0,0,0.6)'}} onClick={onClose}>
@@ -1545,6 +1682,18 @@
                                 );
                             })}
                         </div>
+                        {isMagicOn(league, gameData) && (
+                            <div className="mt-4">
+                                <div className="typewriter text-xs mb-1" style={{color:'var(--ink-faded)'}}>Ready-made spellcasters (Sidekicks):</div>
+                                <select value="" disabled={sidekickBlocked} aria-label="Add a ready-made spellcaster"
+                                    onChange={e => { onAdd('sidekick', gameData.magic.premadeCharacters.find(p => p.name === e.target.value)); onClose(); }}
+                                    className="w-full px-2 py-1.5 rounded typewriter text-sm cursor-pointer outline-none disabled:opacity-40"
+                                    style={{background:'var(--paper-dark)', border:'1px solid var(--border)', color:'var(--ink)'}}>
+                                    <option value="">{sidekickBlocked ? 'No room for another Sidekick' : '-- Choose --'}</option>
+                                    {gameData.magic.premadeCharacters.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+                                </select>
+                            </div>
+                        )}
                     </div>
                 </div>
             );
@@ -1756,7 +1905,7 @@
         // 5f. CHARACTER EDITOR — ABILITY PICKER
         // ==========================================
 
-        const AbilityPicker = ({ character, gameData, onUpdate }) => {
+        const AbilityPicker = ({ character, gameData, league, onUpdate }) => {
             const [showBrowser, setShowBrowser] = useState(false);
             const [showEpicBrowser, setShowEpicBrowser] = useState(false);
             const [searchTerm, setSearchTerm] = useState('');
@@ -1850,6 +1999,7 @@
                 if (isGangChar && gameData.abilities.gang) {
                     available = [...available, ...gameData.abilities.gang];
                 }
+                available = [...available, ...getArcaneAbilities(character, maxLevel, league, gameData, false)];
                 const filtered = available.filter(ab => {
                     if (searchTerm && !ab.name.toLowerCase().includes(searchTerm.toLowerCase()) && !ab.description.toLowerCase().includes(searchTerm.toLowerCase())) return false;
                     if (levelFilter > 0 && ab.level !== levelFilter) return false;
@@ -1872,7 +2022,8 @@
                 if (!ab) return <div className="text-xs typewriter p-2 rounded mb-2" style={{background:'var(--paper-dark)',color:'var(--crimson)'}}>Unknown: {abilityName}</div>;
 
                 const hasPick = ab.effects.some(e => typeof e.target === 'string' && e.target.startsWith('pick'));
-                const pickCount = hasPick ? parseInt(ab.effects.find(e => typeof e.target === 'string' && e.target.startsWith('pick')).target.replace('pick', '')) : 0;
+                const pickEffect = hasPick ? ab.effects.find(e => typeof e.target === 'string' && e.target.startsWith('pick')) : null;
+                const pickCount = hasPick ? parseInt(pickEffect.target.replace('pick', '')) : 0;
                 const currentPicks = character.abilityChoices[abilityName] || [];
 
                 const grantEffects = ab.effects.filter(e => e.type === 'grantFreeAbilities');
@@ -1887,6 +2038,9 @@
                                     {isFree && <span className="typewriter text-xs px-1 rounded" style={{background:'#2a6e5a', color:'var(--paper)'}}>Free</span>}
                                 </div>
                                 <div className="typewriter text-xs mt-1" style={{color:'var(--ink-light)'}}>{ab.description}</div>
+                                {ab.casterOnly && !isCaster(character, league, gameData) && (
+                                    <div className="typewriter text-xs mt-1" style={{color:'var(--crimson)'}}>Spellcasters only: this character is not a spellcaster</div>
+                                )}
                             </div>
                             <button onClick={onRemove} className="cursor-pointer hover:opacity-70 ml-2 flex-shrink-0" style={{color:'var(--crimson)'}}>
                                 <Icons.X size={14} />
@@ -1908,7 +2062,7 @@
                             <div className="mt-2 p-2 rounded" style={{background:'var(--paper)', border:'1px dashed var(--border)'}}>
                                 <div className="typewriter text-xs mb-1" style={{color:'var(--crimson)'}}>Select {pickCount} skill{pickCount > 1 ? 's' : ''}:</div>
                                 <div className="flex flex-wrap gap-1">
-                                    {SKILLS.map(skill => {
+                                    {(pickEffect.from || SKILLS).map(skill => {
                                         const selected = currentPicks.includes(skill);
                                         const canSelect = selected || currentPicks.length < pickCount;
                                         return (
@@ -1952,7 +2106,7 @@
                                         {availableForGrant.map(aName => {
                                             const selected = freeAbilities.includes(aName);
                                             const canAdd = !selected && stillNeeded > 0;
-                                            const errors = !selected ? validateAbilityForCharacter(aName, character, gameData) : [];
+                                            const errors = !selected ? validateAbilityForCharacter(aName, character, gameData, league) : [];
                                             const blocked = errors.length > 0;
                                             return (
                                                 <button key={aName}
@@ -2086,7 +2240,7 @@
                                 </div>
                                 <div className="flex-1 overflow-y-auto space-y-1">
                                     {browseAbilities.map(ab => {
-                                        const errors = validateAbilityForCharacter(ab.name, character, gameData);
+                                        const errors = validateAbilityForCharacter(ab.name, character, gameData, league);
                                         const blocked = errors.length > 0;
                                         return (
                                             <button key={ab.name}
@@ -2133,7 +2287,7 @@
                                 </div>
                                 <div className="flex-1 overflow-y-auto space-y-1">
                                     {browseEpicAbilities.map(ab => {
-                                        const errors = validateAbilityForCharacter(ab.name, character, gameData);
+                                        const errors = validateAbilityForCharacter(ab.name, character, gameData, league);
                                         const blocked = errors.length > 0;
                                         return (
                                             <button key={ab.name}
@@ -2152,6 +2306,118 @@
                                     })}
                                     {browseEpicAbilities.length === 0 && (
                                         <div className="text-center typewriter text-sm py-4" style={{color:'var(--ink-faded)'}}>No epic abilities available</div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // ==========================================
+        // 5f1. SPELLBOOK
+        // ==========================================
+        const SpellDetails = ({ spell }) => (
+            <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                    <span className="brand-font font-bold text-sm" style={{color:'var(--ink)'}}>{spell.name}</span>
+                    <span className="typewriter text-xs px-1 rounded" style={{background:SPELL_BRANCH_COLORS[spell.branch], color:'var(--paper)'}}>L{spell.level} {spell.branch}</span>
+                    <span className="typewriter text-xs" style={{color:'var(--ink-faded)'}}>{spellType(spell)}</span>
+                </div>
+                <div className="typewriter text-xs mt-0.5" style={{color:'var(--ink-light)'}}>
+                    <b>{spellCasting(spell)}</b> | Target: {spellTarget(spell)} | Icon: {SPELL_ICONS[spell.icon]} {spell.icon}
+                </div>
+                <div className="typewriter text-xs mt-0.5" style={{color:'var(--ink-light)'}}>{spell.effect}</div>
+            </div>
+        );
+
+        const Spellbook = ({ character, gameData, league, onUpdate }) => {
+            const [showBrowser, setShowBrowser] = useState(false);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [branch, setBranch] = useState('');
+            const slots = getSpellSlots(character, league, gameData);
+            const spells = getSpells(character, gameData);
+            if (!isMagicOn(league, gameData) || (slots.length === 0 && spells.length === 0)) return null;
+
+            const term = searchTerm.toLowerCase();
+            const browse = gameData.magic.spells.filter(s => (!branch || s.branch === branch) &&
+                (!term || s.name.toLowerCase().includes(term) || s.effect.toLowerCase().includes(term) || s.type.toLowerCase().includes(term)));
+
+            return (
+                <div className="mb-6">
+                    <div className="flex items-center justify-between mb-2">
+                        <div className="typewriter text-xs uppercase tracking-wider" style={{color:'var(--crimson)'}}>Spellbook ({spells.length}/{slots.length})</div>
+                        {spells.length < slots.length && (
+                            <button onClick={() => { setShowBrowser(true); setSearchTerm(''); setBranch(''); }}
+                                className="px-3 py-1 rounded typewriter text-xs cursor-pointer hover:opacity-80 flex items-center gap-1"
+                                style={{background:'var(--leather)', color:'var(--paper)', border:'none'}}>
+                                <Icons.Plus size={12} /> Add Spell
+                            </button>
+                        )}
+                    </div>
+                    {league.optionalRules.magicIsChaos && (
+                        <div className="typewriter text-xs mb-2" style={{color:'var(--ink-faded)'}}>Magic is Chaos is on: this spellbook is not used. Deal random spells for each scenario.</div>
+                    )}
+                    {!spellbookFits(spells, slots) && (
+                        <div className="typewriter text-xs mb-2" style={{color:'var(--crimson)'}}>
+                            {slots.length === 0 ? 'This character is no longer a spellcaster. Remove these spells.' : 'These spells no longer fit this spellbook. Remove some, or lower their level.'}
+                        </div>
+                    )}
+                    {spells.map(s => (
+                        <div key={s.name} className="p-3 rounded mb-2 flex items-start justify-between" style={{background:'var(--paper-dark)', border:'1px solid var(--border)', borderLeft:`4px solid ${SPELL_BRANCH_COLORS[s.branch]}`}}>
+                            <SpellDetails spell={s} />
+                            <button onClick={() => onUpdate({ ...character, spells: character.spells.filter(n => n !== s.name) })} aria-label={`Remove ${s.name}`}
+                                className="cursor-pointer hover:opacity-70 ml-2 flex-shrink-0" style={{color:'var(--crimson)'}}>
+                                <Icons.X size={14} />
+                            </button>
+                        </div>
+                    ))}
+                    {spells.length === 0 && (
+                        <div className="text-xs typewriter p-3 rounded text-center" style={{background:'var(--paper-dark)', color:'var(--ink-faded)', border:'1px dashed var(--border)'}}>
+                            No spells selected
+                        </div>
+                    )}
+
+                    {showBrowser && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{background:'rgba(0,0,0,0.6)'}} onClick={() => setShowBrowser(false)}>
+                            <div className="p-4 rounded-lg w-full max-w-lg max-h-[80vh] flex flex-col" style={{background:'var(--paper)', border:'2px solid var(--border)'}} onClick={e => e.stopPropagation()}>
+                                <div className="flex items-center justify-between mb-3">
+                                    <h3 className="brand-font text-lg font-bold" style={{color:'var(--ink)'}}>Select Spell</h3>
+                                    <button onClick={() => setShowBrowser(false)} aria-label="Close" className="cursor-pointer hover:opacity-70" style={{color:'var(--ink-faded)'}}>
+                                        <Icons.X size={18} />
+                                    </button>
+                                </div>
+                                <div className="flex gap-2 mb-3">
+                                    <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Search spells..."
+                                        className="flex-1 px-2 py-1.5 rounded typewriter text-sm outline-none"
+                                        style={{background:'var(--paper-dark)', border:'1px solid var(--border)', color:'var(--ink)'}} />
+                                    <select value={branch} onChange={e => setBranch(e.target.value)} aria-label="Branch"
+                                        className="px-2 py-1 rounded typewriter text-sm cursor-pointer outline-none"
+                                        style={{background:'var(--paper-dark)', border:'1px solid var(--border)', color:'var(--ink)'}}>
+                                        <option value="">All Branches</option>
+                                        <option value="Red">Red (Might)</option>
+                                        <option value="Blue">Blue (Finesse)</option>
+                                        <option value="Green">Green (Cunning)</option>
+                                    </select>
+                                </div>
+                                <div className="flex-1 overflow-y-auto space-y-1">
+                                    {browse.map(s => {
+                                        const reason = spells.includes(s) ? 'Already in spellbook'
+                                            : s.level > (character.level || 1) ? `Requires level ${s.level}+`
+                                            : !spellbookFits([...spells, s], slots) ? 'No remaining slot for a spell of this level' : '';
+                                        return (
+                                            <button key={s.name} disabled={!!reason}
+                                                onClick={() => { onUpdate({ ...character, spells: [...(character.spells || []), s.name] }); setShowBrowser(false); }}
+                                                className="w-full text-left p-2 rounded cursor-pointer transition-all hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                style={{background:'var(--paper-dark)', border:'1px solid var(--border)', borderLeft:`4px solid ${SPELL_BRANCH_COLORS[s.branch]}`}}>
+                                                <SpellDetails spell={s} />
+                                                {reason && <div className="typewriter text-xs mt-0.5" style={{color:'var(--crimson)'}}>{reason}</div>}
+                                            </button>
+                                        );
+                                    })}
+                                    {browse.length === 0 && (
+                                        <div className="text-center typewriter text-sm py-4" style={{color:'var(--ink-faded)'}}>No matching spells</div>
                                     )}
                                 </div>
                             </div>
@@ -2212,7 +2478,8 @@
         // 5f3. SETTINGS PANEL
         // ==========================================
         const SettingsPanel = ({ league, gameData, updateLeague }) => {
-            const settings = gameData.optionalSettings || [];
+            const settings = getOptionalSettings(league, gameData);
+            const magicOn = isMagicOn(league, gameData);
             const rules = league.optionalRules || {};
 
             const toggle = (name) => {
@@ -2227,13 +2494,14 @@
                     <h2 className="brand-font text-xl font-bold mb-2" style={{color:'var(--ink)'}}>Optional Rules</h2>
                     <p className="typewriter text-xs mb-6" style={{color:'var(--ink-faded)'}}>Enable optional rules for this league. Changes take effect immediately.</p>
 
-                    {/* Core toggles: Weapons & Supers */}
+                    {/* Core toggles: Weapons, Supers & Magic */}
                     <div className="mb-6 p-4 rounded" style={{background:'var(--paper-dark)', border:'1px solid var(--border)'}}>
                         <div className="typewriter text-xs uppercase tracking-wider mb-3" style={{color:'var(--crimson)'}}>Core Rules</div>
                         <div className="space-y-3">
                             {[
                                 { key: 'weapons', label: 'Weapons', description: 'Allow characters to equip weapons (Ranged and Melee). Each character may carry one weapon. If a character has no kit abilities, the weapon is free; otherwise it counts as a Level 1 ability.' },
                                 { key: 'supers', label: 'Supers', description: 'Allow Epic characters in the league roster. Epic characters cost 5 roster slots and have access to Epic Abilities.' },
+                                ...(gameData.magic ? [{ key: 'magic', label: 'Magic', description: 'Pulp Alley: Magic. Adds Arcane Abilities, spellbooks, Associates Arcanum, ready-made spellcasters, Arcane Assets and the magic settings below. Rules are short summaries in our own words with page references; you need the Pulp Alley: Magic book to play.' }] : []),
                             ].map(({ key, label, description }) => (
                                 <div key={key} className="flex items-start gap-3 p-3 rounded cursor-pointer hover:opacity-90 transition-all"
                                     style={{background: rules[key] ? 'var(--leather)' : 'var(--paper)', border: `2px solid ${rules[key] ? 'var(--crimson)' : 'var(--border)'}`}}
@@ -2290,7 +2558,7 @@
                                 { key: 'harrowingEscape', label: 'Harrowing Escape', description: 'Full Recovery & Critical Injury tables' },
                                 { key: 'reputationTable', label: 'Reputation Table', description: '22 reputation milestones (10-175)' },
                                 { key: 'secretSociety', label: 'Secret Society Perks', description: 'Selected society ranks and perks' },
-                                { key: 'associateAbilities', label: 'Associate Abilities', description: 'All 15 associate abilities' },
+                                { key: 'associateAbilities', label: 'Associate Abilities', description: magicOn ? 'All associate abilities, including Associates Arcanum' : 'All 15 associate abilities' },
                             ]},
                             { group: 'Resources & Assets', items: [
                                 { key: 'resourcesOverview', label: 'Resources Overview', description: 'Tips spending rules and Dominion overview' },
@@ -2308,6 +2576,12 @@
                                 { key: 'cultAssets', label: 'Cult Assets', description: 'Dominion perk cult assets' },
                                 { key: 'gifts', label: 'Gifts', description: 'Dominion perk gift assets' },
                             ]},
+                            ...(magicOn ? [{ group: 'Magic', items: [
+                                { key: 'spellCards', label: 'Spell Cards', description: 'One cut-out card for each spell in your spellbooks' },
+                                { key: 'magicRules', label: 'Magic Rules Summary', description: 'Casting, channeling, enchantments, miscasts and vortices' },
+                                { key: 'spellReference', label: 'Spell List', description: 'All 39 spells in one table' },
+                                { key: 'arcaneAssets', label: 'Arcane Assets', description: 'Arcane asset spending table' },
+                            ]}] : []),
                         ].map(({ group, items }) => (
                             <div key={group} className="mb-4">
                                 <div className="typewriter text-xs font-bold mb-2" style={{color:'var(--ink-light)'}}>{group}</div>
@@ -2460,7 +2734,10 @@
                     <WeaponPicker character={character} gameData={gameData} onUpdate={onUpdate} weaponsEnabled={league?.optionalRules?.weapons} />
 
                     {/* Ability Picker */}
-                    <AbilityPicker character={character} gameData={gameData} onUpdate={onUpdate} />
+                    <AbilityPicker character={character} gameData={gameData} league={league} onUpdate={onUpdate} />
+
+                    {/* Spellbook (spellcasters only) */}
+                    <Spellbook character={character} gameData={gameData} league={league} onUpdate={onUpdate} />
                 </div>
             );
         };
@@ -2604,7 +2881,8 @@
         const AssociateBuilder = ({ league, gameData, updateLeague }) => {
             const maxAssociates = getMaxAssociates(league);
             const associates = league.associates || [];
-            const associateAbilities = gameData.associateAbilities || [];
+            const associateAbilities = getAssociateAbilities(league, gameData);
+            const casters = league.characters.filter(c => isCaster(c, league, gameData));
 
             // Collect all used abilities across all associates
             const allUsedAbilities = associates.flatMap(a => a.abilities || []);
@@ -2612,6 +2890,12 @@
             const addAssociate = () => {
                 if (associates.length >= maxAssociates) return;
                 updateLeague(l => ({ ...l, associates: [...l.associates, EMPTY_ASSOCIATE()] }));
+            };
+
+            const addPremadeAssociate = (name) => {
+                const premade = gameData.magic.premadeAssociates.find(a => a.name === name);
+                if (!premade || associates.length >= maxAssociates) return;
+                updateLeague(l => ({ ...l, associates: [...l.associates, { ...EMPTY_ASSOCIATE(), ...premade }] }));
             };
 
             const removeAssociate = (id) => {
@@ -2643,6 +2927,8 @@
                 // Exclude abilities used by OTHER associates or in OTHER slots of this associate
                 return associateAbilities.filter(ab => {
                     if (ab.name === currentVal) return true;
+                    // Only one Familiar per associate
+                    if (ab.name.startsWith('Familiar:') && assoc?.abilities?.some((n, i) => i !== slotIdx && n.startsWith('Familiar:'))) return false;
                     return !allUsedAbilities.includes(ab.name);
                 });
             };
@@ -2698,8 +2984,31 @@
                                     </div>
                                 );
                             })}
+                            {isMagicOn(league, gameData) && (assoc.abilities || []).some(n => isArcaneAssociateAbility(n, gameData)) && (
+                                <label className="flex items-center gap-2 typewriter text-xs mt-2" style={{color:'var(--ink-light)'}}>
+                                    Linked caster:
+                                    <select value={casters.some(c => c.id === assoc.linkedCasterId) ? assoc.linkedCasterId : ''}
+                                        onChange={e => updateAssociate(assoc.id, 'linkedCasterId', e.target.value || null)}
+                                        className="flex-1 px-2 py-1.5 rounded typewriter text-sm cursor-pointer outline-none"
+                                        style={{background:'var(--paper)', border:'1px solid var(--border)', color:'var(--ink)'}}>
+                                        <option value="">{casters.length ? '-- Select caster --' : 'No spellcasters in this league'}</option>
+                                        {casters.map(c => <option key={c.id} value={c.id}>{c.name || 'Unnamed'}</option>)}
+                                    </select>
+                                </label>
+                            )}
                         </div>
                     ))}
+
+                    {isMagicOn(league, gameData) && associates.length < maxAssociates && (
+                        <select value="" onChange={e => addPremadeAssociate(e.target.value)} aria-label="Add a ready-made associate"
+                            className="mt-2 w-full px-2 py-2 rounded typewriter text-sm cursor-pointer outline-none"
+                            style={{background:'var(--paper-dark)', border:'1px solid var(--border)', color:'var(--ink)'}}>
+                            <option value="">-- Add a ready-made associate (Associates Arcanum) --</option>
+                            {gameData.magic.premadeAssociates.map(a => (
+                                <option key={a.name} value={a.name} disabled={a.abilities.some(n => allUsedAbilities.includes(n))}>{a.name} ({a.abilities.join(', ')})</option>
+                            ))}
+                        </select>
+                    )}
 
                     <button onClick={addAssociate}
                         disabled={associates.length >= maxAssociates}
@@ -2816,6 +3125,7 @@
             const [xpLearnCharId, setXpLearnCharId] = useState(null);
             const [xpSearchTerm, setXpSearchTerm] = useState('');
             const [xpLevelFilter, setXpLevelFilter] = useState(0);
+            const [mentorHelped, setMentorHelped] = useState(false);
             const cs = league.campaignState || { reputation: 0, xp: 0, resources: { tips: 0, backup: 0, gear: 0, contacts: 0 }, secretSociety: null, secretSocietyPerks: [] };
             const reputation = cs.reputation || 0;
             const xp = cs.xp || 0;
@@ -2886,8 +3196,17 @@
 
             const xpCostForChar = (character) => character.level || 1;
 
+            // Arcane Research discounts: Spellborn always, a linked Mentor only after a scenario they took part in
+            const hasMentor = (character) => isMagicOn(league, gameData) && league.associates.some(a => a.linkedCasterId === character.id && (a.abilities || []).includes('Mentor'));
+            const xpCostForAbility = (character, abilityName, mentor = mentorHelped) => {
+                const isResearch = (gameData.magic?.research || []).some(r => r.name === abilityName);
+                if (!isResearch) return xpCostForChar(character);
+                return Math.max(0, xpCostForChar(character) - (character.abilities.includes('Spellborn') ? 1 : 0) - (mentor && hasMentor(character) ? 1 : 0));
+            };
+            const lowestXpCost = (character) => isCaster(character, league, gameData) ? xpCostForAbility(character, 'Incantation Research', true) : xpCostForChar(character);
+
             const learnAbility = (character, abilityName) => {
-                const cost = xpCostForChar(character);
+                const cost = xpCostForAbility(character, abilityName);
                 if (xp < cost) return;
                 if (getLearnedCount(character) >= getMaxLearnedForChar(character)) return;
                 const updated = {
@@ -2917,6 +3236,7 @@
                 if (xpLearnChar.type === 'gang' && gameData.abilities.gang) {
                     available = [...available, ...gameData.abilities.gang];
                 }
+                available = [...available, ...getArcaneAbilities(xpLearnChar, maxLevel, league, gameData, true)];
                 return available.filter(ab => {
                     if (xpSearchTerm && !ab.name.toLowerCase().includes(xpSearchTerm.toLowerCase()) && !ab.description.toLowerCase().includes(xpSearchTerm.toLowerCase())) return false;
                     if (xpLevelFilter > 0 && ab.level !== xpLevelFilter) return false;
@@ -3012,7 +3332,7 @@
                                         const maxLearned = getMaxLearnedForChar(c);
                                         const learned = getLearnedCount(c);
                                         const cost = xpCostForChar(c);
-                                        const canLearn = learned < maxLearned && xp >= cost;
+                                        const canLearn = learned < maxLearned && xp >= lowestXpCost(c);
                                         const baseSlots = template ? template.abilitySlots : 0;
                                         return (
                                             <div key={c.id} className="flex items-center justify-between p-2 rounded" style={{background:'var(--paper)', border:'1px solid var(--border)'}}>
@@ -3025,7 +3345,7 @@
                                                         Abilities: {c.abilities.length}/{baseSlots + learned} (base: {baseSlots}, learned: {learned}/{maxLearned}) | Cost: {cost} XP
                                                     </div>
                                                 </div>
-                                                <button onClick={() => { setXpLearnCharId(c.id); setXpSearchTerm(''); setXpLevelFilter(0); }}
+                                                <button onClick={() => { setXpLearnCharId(c.id); setXpSearchTerm(''); setXpLevelFilter(0); setMentorHelped(false); }}
                                                     disabled={!canLearn}
                                                     className="px-3 py-1 rounded typewriter text-xs cursor-pointer hover:opacity-80 disabled:opacity-30 disabled:cursor-not-allowed"
                                                     style={{background:'var(--leather)', color:'var(--paper)', border:'none'}}>
@@ -3163,9 +3483,17 @@
                                         {Array.from({length: xpLearnChar.level}, (_,i) => i+1).map(l => <option key={l} value={l}>Level {l}</option>)}
                                     </select>
                                 </div>
+                                {hasMentor(xpLearnChar) && (
+                                    <label className="typewriter text-xs mb-3 flex items-center gap-2 cursor-pointer" style={{color:'var(--ink-light)'}}>
+                                        <input type="checkbox" checked={mentorHelped} onChange={e => setMentorHelped(e.target.checked)} />
+                                        Mentor took part in this scenario (Arcane Research costs 1 XP less)
+                                    </label>
+                                )}
                                 <div className="flex-1 overflow-y-auto space-y-1">
                                     {xpBrowseAbilities.map(ab => {
-                                        const errors = validateAbilityForCharacter(ab.name, xpLearnChar, gameData);
+                                        const errors = validateAbilityForCharacter(ab.name, xpLearnChar, gameData, league, true);
+                                        const cost = xpCostForAbility(xpLearnChar, ab.name);
+                                        if (xp < cost) errors.push(`Costs ${cost} XP`);
                                         const blocked = errors.length > 0;
                                         return (
                                             <button key={ab.name}
@@ -3176,6 +3504,7 @@
                                                 <div className="flex items-center gap-2">
                                                     <span className="brand-font font-bold text-sm" style={{color: blocked ? 'var(--ink-faded)' : 'var(--ink)'}}>{ab.name}</span>
                                                     <span className="typewriter text-xs px-1 rounded" style={{background:'var(--leather)', color:'var(--paper)'}}>L{ab.level}</span>
+                                                    {cost !== xpCostForChar(xpLearnChar) && <span className="typewriter text-xs" style={{color:'#2a6e5a'}}>{cost} XP</span>}
                                                 </div>
                                                 <div className="typewriter text-xs mt-0.5" style={{color:'var(--ink-faded)'}}>{ab.description}</div>
                                                 {blocked && <div className="typewriter text-xs mt-0.5" style={{color:'var(--crimson)'}}>{errors.join(' | ')}</div>}
@@ -3310,7 +3639,7 @@
                     const league = await importLeagueJSON(file);
                     if (!league.id) league.id = generateUUID();
                     saveLeague(league);
-                    onSelect(league);
+                    onSelect(withPrintDefaults(league));
                 } catch { alert('Invalid league file'); }
             };
             const handleDelete = (id, name) => {
@@ -3380,7 +3709,7 @@
                 setLeague(prev => typeof updater === 'function' ? updater(prev) : updater);
             }, []);
 
-            const addCharacter = useCallback((type) => {
+            const addCharacter = useCallback((type, premade) => {
                 const tmpl = gameData ? getTemplate(gameData, type) : null;
                 const newChar = EMPTY_CHARACTER(type, tmpl ? {} : undefined);
                 // For follower, pre-fill all skills to 1d6
@@ -3392,6 +3721,10 @@
                     SKILLS.forEach(s => { newChar.skillAssignments[s] = { ...newChar.skillAssignments[s], diceType: 'd6' }; });
                 }
                 // Epic: already has freeAbilities: ['Monster'] and extraAbilitySlots: 0 from EMPTY_CHARACTER
+                if (premade) {
+                    const { source, ...fields } = premade;
+                    Object.assign(newChar, fields);
+                }
                 updateLeague(l => ({ ...l, characters: [...l.characters, newChar] }));
                 setSelectedCharId(newChar.id);
                 setActiveView('character');
