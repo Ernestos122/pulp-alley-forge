@@ -1948,15 +1948,17 @@
                 let newFree = [...freeAbilities];
                 if (ability) {
                     ability.effects.filter(e => e.type === 'grantFreeAbilities').forEach(eff => {
-                        // Remove all free abilities that were granted by this parent
-                        newFree = [];
+                        // Remove the free abilities granted by this parent, not the ones this character type always has (Epic: Monster)
+                        newFree.forEach(f => delete newChoices[f]);
+                        newFree = newFree.filter(f => (template.freeAbilities || []).includes(f));
                     });
                 }
                 onUpdate({ ...character, abilities: newAbilities, abilityChoices: newChoices, abilityFlavourNames: newFlavour, freeAbilities: newFree });
             };
 
             const removeFreeAbility = (abilityName) => {
-                onUpdate({ ...character, freeAbilities: freeAbilities.filter(a => a !== abilityName) });
+                const { [abilityName]: _, ...abilityChoices } = character.abilityChoices;
+                onUpdate({ ...character, abilityChoices, freeAbilities: freeAbilities.filter(a => a !== abilityName) });
             };
 
             const addAbility = (abilityName) => {
@@ -2022,14 +2024,44 @@
                 });
             })() : [];
 
+            // Asks which skills an ability applies to. Shows nothing for abilities without a skill choice.
+            const SkillPicker = ({ abilityName, isFree }) => {
+                const pickEffect = allAbPool.find(a => a.name === abilityName)?.effects.find(e => typeof e.target === 'string' && e.target.startsWith('pick'));
+                if (!pickEffect) return null;
+                const pickCount = parseInt(pickEffect.target.replace('pick', ''));
+                const currentPicks = character.abilityChoices[abilityName] || [];
+                return (
+                    <div className="mt-2 p-2 rounded" style={{background:'var(--paper)', border:'1px dashed var(--border)'}}>
+                        <div className="typewriter text-xs mb-1" style={{color:'var(--crimson)'}}>Select {pickCount} skill{pickCount > 1 ? 's' : ''}{isFree ? ` for ${abilityName}` : ''}:</div>
+                        <div className="flex flex-wrap gap-1">
+                            {(pickEffect.from || SKILLS).map(skill => {
+                                const selected = currentPicks.includes(skill);
+                                const canSelect = selected || currentPicks.length < pickCount;
+                                return (
+                                    <button key={skill}
+                                        disabled={!canSelect && !selected}
+                                        onClick={() => {
+                                            if (selected) setAbilityChoice(abilityName, currentPicks.filter(s => s !== skill));
+                                            else if (canSelect) setAbilityChoice(abilityName, [...currentPicks, skill]);
+                                        }}
+                                        className="px-2 py-0.5 rounded typewriter text-xs cursor-pointer transition-all disabled:opacity-30"
+                                        style={{
+                                            background: selected ? 'var(--leather)' : 'var(--paper-dark)',
+                                            color: selected ? 'var(--paper)' : 'var(--ink)',
+                                            border: `1px solid ${selected ? 'var(--leather)' : 'var(--border)'}`,
+                                        }}>
+                                        {skill}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                );
+            };
+
             const AbilityCard = ({ abilityName, isFree, onRemove }) => {
                 const ab = allAbPool.find(a => a.name === abilityName);
                 if (!ab) return <div className="text-xs typewriter p-2 rounded mb-2" style={{background:'var(--paper-dark)',color:'var(--crimson)'}}>Unknown: {abilityName}</div>;
-
-                const hasPick = ab.effects.some(e => typeof e.target === 'string' && e.target.startsWith('pick'));
-                const pickEffect = hasPick ? ab.effects.find(e => typeof e.target === 'string' && e.target.startsWith('pick')) : null;
-                const pickCount = hasPick ? parseInt(pickEffect.target.replace('pick', '')) : 0;
-                const currentPicks = character.abilityChoices[abilityName] || [];
 
                 const grantEffects = ab.effects.filter(e => e.type === 'grantFreeAbilities');
 
@@ -2062,34 +2094,7 @@
                             </div>
                         )}
 
-                        {/* Pick skills prompt */}
-                        {hasPick && (
-                            <div className="mt-2 p-2 rounded" style={{background:'var(--paper)', border:'1px dashed var(--border)'}}>
-                                <div className="typewriter text-xs mb-1" style={{color:'var(--crimson)'}}>Select {pickCount} skill{pickCount > 1 ? 's' : ''}:</div>
-                                <div className="flex flex-wrap gap-1">
-                                    {(pickEffect.from || SKILLS).map(skill => {
-                                        const selected = currentPicks.includes(skill);
-                                        const canSelect = selected || currentPicks.length < pickCount;
-                                        return (
-                                            <button key={skill}
-                                                disabled={!canSelect && !selected}
-                                                onClick={() => {
-                                                    if (selected) setAbilityChoice(abilityName, currentPicks.filter(s => s !== skill));
-                                                    else if (canSelect) setAbilityChoice(abilityName, [...currentPicks, skill]);
-                                                }}
-                                                className="px-2 py-0.5 rounded typewriter text-xs cursor-pointer transition-all disabled:opacity-30"
-                                                style={{
-                                                    background: selected ? 'var(--leather)' : 'var(--paper-dark)',
-                                                    color: selected ? 'var(--paper)' : 'var(--ink)',
-                                                    border: `1px solid ${selected ? 'var(--leather)' : 'var(--border)'}`,
-                                                }}>
-                                                {skill}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        )}
+                        <SkillPicker abilityName={abilityName} />
 
                         {/* Grant free abilities prompt */}
                         {grantEffects.map((eff, i) => {
@@ -2133,6 +2138,7 @@
                                             );
                                         })}
                                     </div>
+                                    {currentFree.map(aName => <SkillPicker key={aName} abilityName={aName} isFree />)}
                                 </div>
                             );
                         })}
