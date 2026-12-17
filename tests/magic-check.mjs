@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const data = JSON.parse(readFileSync(new URL('../PulpAlley_Data.json', import.meta.url), 'utf8'));
 const engine = html.slice(html.indexOf('// 4. VALIDATION ENGINE'), html.indexOf('// 5b. TOPBAR COMPONENT'));
 const constants = html.match(/const SKILLS = [\s\S]*?const DICE_ORDER = .*?;/)[0];
-const r = new Function(`${constants}\n${engine}\nreturn { getSpellSlots, isCaster, getSpells, spellbookFits, validateAbilityForCharacter, getArcaneAbilities, computeCharacterSkills, getUsedSlots, getTotalSlots, getGrantOptions, getMaxSidekicks, getAssociateAbilities };`)();
+const r = new Function(`${constants}\n${engine}\nreturn { getSpellSlots, isCaster, getSpells, spellbookFits, validateAbilityForCharacter, getArcaneAbilities, computeCharacterSkills, getUsedSlots, getTotalSlots, getGrantOptions, getMaxSidekicks, getHealthDie, getGangModels, getFreePickLimit, getAbilitySlots, getSlottedAbilities, getPerkAbilities, getAvailableSlots, isLeader, getAssociateAbilities };`)();
 
 const league = (rules = {}, extra = {}) => ({ characters: [], perks: [], associates: [], optionalRules: { magic: true, ...rules }, ...extra });
 const char = (type, abilities = [], extra = {}) => {
@@ -73,6 +73,112 @@ for (const a of Object.values(data.abilities).flat())
 const grant = (group, name) => r.getGrantOptions(data.abilities[group].find(a => a.name === name).effects.find(e => e.type === 'grantFreeAbilities'), data);
 assert.equal(grant('epic', 'Creeper').length, data.abilities.epic.length);
 assert.equal(grant('level1', 'Beast').length, 9);
+// ── Core rules the app has to apply, each with a name so one failure does not hide the rest ──
+const failed = [];
+const rule = (name, fn) => { try { fn(); } catch (e) { failed.push(`${name}: ${e.message.replace(/\s+/g, ' ')}`); } };
+const dice = (c, l = league()) => Object.values(r.computeCharacterSkills(c, data, data.genres.find(g => g.name === l.genre), l)).map(s => s.display).join(' ');
+const health = (c, l = league()) => r.getHealthDie(c, { ...l, characters: [c] }, data);
+const leaderDice = Object.fromEntries(['Brawl', 'Shoot', 'Dodge', 'Might', 'Finesse', 'Cunning'].map(s => [s, { count: 3, diceType: 'd10' }]));
+const society = (name, perk, rank) => ({ campaignState: { reputation: 130, secretSociety: name, secretSocietyPerks: [{ rank, name: perk }] } });
+
+rule('Health goes up with Big and Giant, to d12 at most', () => {
+    assert.equal(health(char('sidekick')), 'd8');
+    assert.equal(health(char('sidekick', ['Big'])), 'd10');
+    assert.equal(health(char('epic', ['Giant'])), 'd12');
+    assert.equal(health(char('epic', ['Giant'], { freeAbilities: ['Big'] })), 'd12');
+    assert.equal(health(char('follower')), 'd6*');
+    assert.equal(health(char('gang', ['Big'])), 'none');
+});
+rule('Duo gives the Sidekick d10 Health and one more ability', () => {
+    const duo = league({}, { perks: ['Duo'] });
+    assert.equal(health(char('sidekick'), duo), 'd10');
+    assert.equal(health(char('leader'), duo), 'd10');
+    assert.equal(r.getAbilitySlots(char('sidekick'), duo, data), 3);
+    assert.equal(r.getAbilitySlots(char('leader'), duo, data), 3);
+});
+rule('Gritty caps Health at d8', () => {
+    const west = league({}, { genre: 'Pulp Westerns' });
+    assert.equal(health(char('leader'), west), 'd8');
+    assert.equal(health(char('follower'), west), 'd6*');
+});
+rule('True Believer rolls as many dice as the character level', () => {
+    assert.equal(dice(char('sidekick', ['True Believer'], { skillAssignments: d6 })), '3d6 — 3d6 3d6 3d6 3d6');
+    assert.equal(dice(char('ally', ['True Believer'], { skillAssignments: d6 })), '2d6 — 2d6 2d6 2d6 2d6');
+});
+rule('Mobs roll 1d6 for everything and fill one slot', () => {
+    assert.equal(dice(char('gang')), '3d6 3d6 1d6 3d6 1d6 1d6');
+    assert.equal(dice(char('gang', ['Mob'])), '1d6 1d6 1d6 1d6 1d6 1d6');
+    const l = league({}, { characters: [char('gang', ['Mob'])] });
+    assert.deepEqual([r.getUsedSlots(l, data), r.getTotalSlots(l, data)], [1, 10]);
+});
+rule('Sixth-Man gangs have six models', () => {
+    assert.equal(r.getGangModels(char('gang')), 5);
+    assert.equal(r.getGangModels(char('gang', ['Sixth-Man'])), 6);
+    assert.equal(r.getGangModels(char('gang', ['Sixth-Man'], { gangModels: 3 })), 3);
+});
+rule('Abilities stay with the character types allowed to take them', () => {
+    for (const t of ['leader', 'epic']) assert.equal(errors('True Believer', char(t)).length, 1, t);
+    for (const t of ['follower', 'ally', 'sidekick', 'gang']) assert.deepEqual(errors('True Believer', char(t)), [], t);
+    for (const t of ['leader', 'epic']) assert.equal(errors('Bodyguard', char(t)).length, 1, t);
+    assert.deepEqual(errors('Bodyguard', char('sidekick')), []);
+    for (const n of ['Agile', 'Dithering']) assert.equal(errors(n, char('gang')).length, 1, n);
+    for (const n of ['Fierce', 'Big', 'Loyal']) assert.deepEqual(errors(n, char('gang')), [], n);
+});
+rule('Free picks from the same list add up', () => {
+    assert.equal(r.getFreePickLimit(['level1'], ['Dithering'], data), 2);
+    assert.equal(r.getFreePickLimit(['level1'], ['Dithering', 'Hindrance'], data), 4);
+    assert.equal(r.getFreePickLimit(['epic'], ['Beast', 'Creeper'], data), 2);
+});
+rule('Reputation adds roster slots, and slots for Associates only', () => {
+    const rep = (reputation, associates = []) => { const l = league({}, { campaignState: { reputation }, associates }); return [r.getUsedSlots(l, data), r.getTotalSlots(l, data)]; };
+    assert.deepEqual(rep(24), [0, 10]);
+    assert.deepEqual(rep(25), [0, 11]);
+    assert.deepEqual(rep(100), [0, 12]);
+    assert.deepEqual(rep(49, [{}, {}]), [2, 11]);
+    assert.deepEqual(rep(50, [{}, {}]), [1, 11]);
+    assert.deepEqual(rep(75, [{}]), [0, 11]);
+});
+rule('Secret Society rank 4 raises the Leader only', () => {
+    const honour = league({}, society('The Society (I.R.E.S.)', 'Mantle of Honour', 4));
+    assert.equal(dice(char('leader', [], { skillAssignments: leaderDice }), honour), '3d10 3d12 3d10 3d10 3d12 3d10');
+    assert.equal(dice(char('sidekick', [], { skillAssignments: d6 }), honour), '2d6 2d6 2d6 2d6 2d6 2d6');
+    assert.equal(health(char('leader'), league({}, society('The Guild (G13)', 'Endless River', 4))), 'd12');
+});
+rule('Specialists lowers three Leader skills and raises one of everybody else', () => {
+    const l = league({}, { perks: ['Specialists'] });
+    const pick = (...s) => ({ abilityChoices: { Specialists: s } });
+    assert.equal(dice(char('leader', [], { skillAssignments: leaderDice, ...pick('Brawl', 'Shoot', 'Dodge') }), l), '3d8 3d8 3d8 3d10 3d10 3d10');
+    assert.equal(dice(char('ally', [], { skillAssignments: d6, ...pick('Might') }), l), '2d6 2d6 2d6 2d8 2d6 2d6');
+    assert.equal(dice(char('ally', [], { skillAssignments: d6, ...pick('Might', 'Brawl') }), l), '2d6 2d6 2d6 2d8 2d6 2d6', 'one skill at most');
+    assert.equal(dice(char('leader', [], { skillAssignments: leaderDice, ...pick('Brawl') }), league()), '3d10 3d10 3d10 3d10 3d10 3d10', 'nothing without the perk');
+});
+rule('A Sidekick can act as Leader only when the league has no Leader', () => {
+    const c = char('sidekick', [], { id: 'sk' });
+    assert.equal(r.isLeader(c, league({}, { perks: ['Mastermind'], actingLeaderId: 'sk' })), true);
+    assert.equal(r.isLeader(c, league({}, { characters: [c, char('leader')], actingLeaderId: 'sk' })), false);
+});
+rule('Mastermind: the first Sidekick is free', () => {
+    assert.equal(r.getUsedSlots(league({}, { perks: ['Mastermind'], characters: [char('sidekick')] }), data), 1);
+});
+rule('Commander and Mastermind slots are for level 1 and 2 characters', () => {
+    const l = (characters) => league({}, { characters });
+    const leader = char('leader', ['Commander']);
+    assert.deepEqual([r.getAvailableSlots(l([leader]), data, true), r.getAvailableSlots(l([leader]), data)], [14, 10]);
+    assert.deepEqual([r.getAvailableSlots(l([leader, char('ally'), char('ally')]), data, true), r.getAvailableSlots(l([leader, char('ally'), char('ally')]), data)], [10, 10]);
+    assert.equal(r.getAvailableSlots(l([char('ally')]), data), 8);
+});
+rule('Perks such as Amphibians add an ability without using a slot', () => {
+    const slotted = (c, l) => r.getSlottedAbilities(c, l, data);
+    assert.deepEqual(slotted(char('ally', ['Agile', 'Aquatic']), league({}, { perks: ['Amphibians'] })), ['Agile']);
+    assert.deepEqual(slotted(char('ally', ['Agile', 'Aquatic']), league()), ['Agile', 'Aquatic']);
+    assert.deepEqual(slotted(char('ally', ['Agile', 'Fierce'], { learnedAbilities: ['Fierce'] }), league()), ['Agile'], 'learned with XP');
+    assert.deepEqual(r.getPerkAbilities(league({}, society('The Guild (G13)', 'Obscure by Clouds', 3)), data), ['Shadowy']);
+    assert.equal(r.getAbilitySlots(char('ally'), league({}, { perks: ['Companions'] }), data), 2);
+    const given = data.perks.filter(p => /may include the/.test(p.description));
+    assert.equal(given.length, 11);
+    for (const p of given) assert(everyAbility.has(p.extraAbility), p.name);
+});
+assert.equal(failed.length, 0, `\n${failed.join('\n')}\n`);
 
 // Every ready-made caster computes to the dice printed on its card and has a legal build
 const printed = {
